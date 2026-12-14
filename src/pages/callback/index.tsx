@@ -48,7 +48,7 @@ const CallbackPage: NextPage = () => {
         })
         .catch((error) => {
           console.error('Failed to process the callback:', error);
-          alert(error.message);
+          alert(error.response?.data?.message || error.message);
           window.location.href = '/';
         });
     }
