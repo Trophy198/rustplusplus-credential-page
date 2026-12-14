@@ -19,6 +19,12 @@ export const LEGACY_LOGIN_URL = 'https://companion-rust.facepunch.com/login';
 /** Oldest extension version that understands the October 2026 login flow. */
 export const MIN_EXTENSION_VERSION = '1.1.0';
 
+/**
+ * Oldest extension version that registers with Facepunch from the user's
+ * browser. Since December 2026 Facepunch rejects that request from our servers.
+ */
+export const MIN_REGISTER_EXTENSION_VERSION = '1.2.0';
+
 export const CHROME_STORE_URL =
   'https://chromewebstore.google.com/detail/rustplusplus-credential-a/ooahmkklkanfgfmphpknpcgdpdcoikhe';
 export const FIREFOX_STORE_URL = 'https://addons.mozilla.org/en-US/firefox/addon/rustplusplus-credential-app/';
