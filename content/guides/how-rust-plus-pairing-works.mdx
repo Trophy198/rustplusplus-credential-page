@@ -47,6 +47,8 @@ The client calls Expo's `getExpoPushToken` endpoint with the FCM token, a device
 
 At this point the credential exists: the GCM Android ID and security token (so the client can connect to FCM as that device), plus the Steam ID. That is exactly what `/credentials add …` carries into rustplusplus.
 
+Facepunch also looks at where the request comes from. Since December 2026 it answers this call from hosting providers with changing 4xx codes and no explanation, while the same request from a home connection works. Send it from the user's machine, not from a server.
+
 ## Step 5: listen on FCM
 
 The client opens a long-lived connection to Google's MCS endpoint using the GCM credentials and waits. rustplus.js calls this `fcm-listen`; rustplusplus does it continuously per registered Steam ID.
@@ -83,4 +85,4 @@ With `ip`, `port`, `playerId` and `playerToken`, the client opens `ws://ip:port`
 
 ## Reproducing it yourself
 
-`npx @liamcottle/rustplus.js fcm-register` then `fcm-listen` performs steps 1 to 6 on a machine with Chrome installed; the printed payload is the same one described above. This site's `/api/callback` performs steps 2 to 4 server-side once the extension delivers step 1's message, and hands the result back as the bot command. The code is open: [rustplusplus-credential-page](https://github.com/Trophy198/rustplusplus-credential-page).
+`npx @liamcottle/rustplus.js fcm-register` then `fcm-listen` performs steps 1 to 6 on a machine with Chrome installed; the printed payload is the same one described above. On this site, the server performs steps 2 and 3, the extension delivers step 1's result and sends step 4 from your browser, and the site hands the result back as the bot command. The code is open: [rustplusplus-credential-page](https://github.com/Trophy198/rustplusplus-credential-page).

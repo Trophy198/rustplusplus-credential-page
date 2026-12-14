@@ -1,125 +1,61 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import axios from 'axios';
-import { v4 as uuidv4 } from 'uuid';
 import { recordCredentialEvent } from '@/lib/credentialStats';
-import { FacepunchRegisterError, registerWithRustPlus } from '@/lib/facepunch/register';
-import { CONFIG_COOKIE, buildLoginFlagCookie } from '@/lib/authCookie';
+import { buildCredentialCookies } from '@/lib/credentials/credentials';
+import { createPushIdentity } from '@/lib/credentials/pushIdentity';
 
-const { AndroidFCM } = require('@liamcottle/push-receiver');
-
-const apiKey = process.env.API_KEY;
-const projectId = process.env.PROJECT_ID;
-const gcmSenderId = process.env.GCM_SENDER_ID;
-const gmsAppId = process.env.GMS_APP_ID;
-const androidPackageName = process.env.ANDROID_PACKAGE_NAME;
-const androidPackageCert = process.env.ANDROID_PACKAGE_CERT;
-
-const TWO_WEEKS_SECONDS = 14 * 24 * 60 * 60;
-
+/**
+ * Issues a credential entirely on the server, for extensions older than
+ * MIN_REGISTER_EXTENSION_VERSION. Since December 2026 Facepunch rejects the
+ * registration from our servers; newer extensions send it from the browser
+ * (see /api/credentials/prepare).
+ */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store');
   const startedAt = Date.now();
 
+  const { token, steamId } = req.query;
+  if (!token || typeof token !== 'string' || !steamId || typeof steamId !== 'string') {
+    res.status(400).json({ success: false, message: 'Token or Steam ID missing from request!' });
+    return;
+  }
+
+  let step = 'prepare';
   try {
-    const { token, steamId } = req.query;
+    const { fcmCredentials, deviceId, pushToken } = await createPushIdentity();
 
-    if (!token || typeof token !== 'string') {
-      console.log('Token missing from request!');
-      res.status(400).send('Token missing from request!');
-      return;
-    }
+    step = 'register';
+    const registration = await axios.post('https://companion-rust.facepunch.com/api/push/register', {
+      AuthToken: token,
+      DeviceId: deviceId,
+      PushKind: 3,
+      PushToken: pushToken,
+    });
 
-    const deviceId = uuidv4();
-    const fcmCredentials = await AndroidFCM.register(
-      apiKey,
-      projectId,
-      gcmSenderId,
-      gmsAppId,
-      androidPackageName,
-      androidPackageCert,
-    );
-    const fcmToken = fcmCredentials.fcm.token;
-    const expoPushToken = await getExpoPushToken(deviceId, fcmToken);
-
-    const rustplusToken = await registerWithRustPlus(
-      { authToken: token, deviceId, pushToken: expoPushToken },
-      req.headers.host,
-      (attempt) => console.warn(JSON.stringify({ event: 'facepunch_register_failed', ...attempt })),
-    );
-    const header = decodeJWTHeader(rustplusToken);
-
-    // The cookie lifetime follows the token's `exp`. If the token carries no
-    // usable expiry (missing, malformed, or already in the past) the browser
-    // would drop the cookie immediately, so fall back to the documented 2-week
-    // lifetime and record which source was used.
-    const tokenExp = Number(header.exp);
-    const tokenExpIsUsable = Number.isFinite(tokenExp) && tokenExp * 1000 > Date.now();
-    const expireDateSeconds = tokenExpIsUsable ? tokenExp : Math.floor(Date.now() / 1000) + TWO_WEEKS_SECONDS;
-    const expiryDate = new Date(expireDateSeconds * 1000);
-
-    const config = {
-      fcm_credentials: fcmCredentials,
-      steamId: steamId,
-      expire_date: expireDateSeconds,
-      issued_date: header.iss,
-      // Since the Nov 2026 Rust+ relay change the bot connects with this token instead of ip:port.
-      rustplus_auth_token: token,
-    };
-
-    res.setHeader('Set-Cookie', [
-      `${CONFIG_COOKIE}=${encodeURIComponent(JSON.stringify(config))}; Path=/; HttpOnly; SameSite=Lax; Secure; Expires=${expiryDate.toUTCString()}`,
-      buildLoginFlagCookie(expiryDate),
-    ]);
-
+    step = 'complete';
+    const { cookies, expiresInDays, expSource } = buildCredentialCookies({
+      token,
+      steamId,
+      registeredToken: registration.data.token,
+      fcmCredentials,
+    });
+    res.setHeader('Set-Cookie', cookies);
     console.log(
       JSON.stringify({
         event: 'credential_issued',
+        via: 'server',
         durationMs: Date.now() - startedAt,
-        expiresInDays: Math.round(((expireDateSeconds * 1000 - Date.now()) / 86_400_000) * 10) / 10,
-        expSource: tokenExpIsUsable ? 'token' : 'fallback',
-        tokenExpRaw: header.exp ?? null,
+        expiresInDays,
+        expSource,
       }),
     );
     await recordCredentialEvent('issued');
-
-    res.status(200).json({ success: true, message: 'Registration successsful' });
+    res.status(200).json({ success: true });
   } catch (error) {
-    console.error('Error in processing request:', error);
-    console.log(JSON.stringify({ event: 'credential_failed', durationMs: Date.now() - startedAt }));
+    // Only the message: the error object can hold the user's auth token.
+    console.error(`Error in processing request (${step}):`, (error as Error)?.message);
+    console.log(JSON.stringify({ event: 'credential_failed', step, durationMs: Date.now() - startedAt }));
     await recordCredentialEvent('failed');
-    res.status(500).json({
-      success: false,
-      message:
-        error instanceof FacepunchRegisterError
-          ? "Facepunch's Rust+ service rejected the registration. Please wait a few minutes and log in again."
-          : 'Creating your credentials failed. Please wait a few minutes and log in again.',
-    });
+    res.status(500).json({ success: false, step, message: 'Creating your credentials failed. Please log in again.' });
   }
-}
-
-async function getExpoPushToken(deviceId: string, fcmToken: string): Promise<string> {
-  const response = await axios.post('https://exp.host/--/api/v2/push/getExpoPushToken', {
-    type: 'fcm',
-    deviceId,
-    development: false,
-    appId: 'com.facepunch.rust.companion',
-    deviceToken: fcmToken,
-    projectId: '49451aca-a822-41e6-ad59-955718d0ff9c',
-  });
-  return response.data.data.expoPushToken;
-}
-
-function decodeJWTHeader(token: string) {
-  const base64Url = token.split('.')[0];
-  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-  const jsonHeader = decodeURIComponent(
-    atob(base64)
-      .split('')
-      .map(function (c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      })
-      .join(''),
-  );
-
-  return JSON.parse(jsonHeader);
 }

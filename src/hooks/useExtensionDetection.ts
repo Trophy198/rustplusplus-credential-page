@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { MIN_EXTENSION_VERSION } from '@/lib/site';
+import { MIN_EXTENSION_VERSION, MIN_REGISTER_EXTENSION_VERSION } from '@/lib/site';
 
 /** Compare dotted versions numerically: returns true if a < b. */
 const isOlder = (a: string, b: string): boolean => {
@@ -18,6 +18,8 @@ type ExtensionDetectionType = {
   isExtensionInstalled: boolean;
   /** Installed but too old for Facepunch's current login flow. */
   isExtensionOutdated: boolean;
+  /** Recent enough to register with Facepunch from the browser. */
+  canRegister: boolean;
   extensionVersion: string | null;
   isLoading: boolean;
 };
@@ -68,7 +70,9 @@ const useExtensionDetection = (): ExtensionDetectionType => {
   const isExtensionOutdated =
     isExtensionInstalled && (!extensionVersion || isOlder(extensionVersion, MIN_EXTENSION_VERSION));
 
-  return { browserType, isExtensionInstalled, isExtensionOutdated, extensionVersion, isLoading };
+  const canRegister = !!extensionVersion && !isOlder(extensionVersion, MIN_REGISTER_EXTENSION_VERSION);
+
+  return { browserType, isExtensionInstalled, isExtensionOutdated, canRegister, extensionVersion, isLoading };
 };
 
 export default useExtensionDetection;

@@ -1,19 +1,52 @@
 import { NextPage } from 'next';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Spinner from '@/components/loadingCollection/spinner/spinner';
 import styles from './callback.module.css';
 import axios from 'axios';
 import { hasLoginFlagCookie } from '@/lib/authCookie';
 import { trackEvent } from '@/lib/gtag';
+import useExtensionDetection from '@/hooks/useExtensionDetection';
+import { registerThroughExtension } from '@/lib/extensionRegister';
+import { CHROME_STORE_URL, FIREFOX_STORE_URL, MIN_REGISTER_EXTENSION_VERSION } from '@/lib/site';
 
-type Phase = 'loading' | 'cookie-blocked' | 'login-failed';
+type Phase = 'loading' | 'cookie-blocked' | 'login-failed' | 'update-extension' | 'failed';
+
+/** Facepunch refused the registration, or the extension got no answer. */
+class RegisterError extends Error {}
+
+/** Server prepares the push token, the extension registers it, the server sets the cookie. */
+const issueThroughExtension = async (token: string, steamId: string) => {
+  const { data: identity } = await axios.post('/api/credentials/prepare');
+  const result = await registerThroughExtension({
+    authToken: token,
+    deviceId: identity.deviceId,
+    pushToken: identity.pushToken,
+  });
+  if (!result.ok || !result.token) {
+    trackEvent('credential_register_failed', { status: String(result.status ?? 'no-answer') });
+    throw new RegisterError(
+      result.status
+        ? `Facepunch refused the registration (status ${result.status}).`
+        : 'The extension got no answer from Facepunch. Check your connection, VPN and ad blocker.',
+    );
+  }
+  await axios.post('/api/credentials/complete', {
+    token,
+    steamId,
+    registeredToken: result.token,
+    fcmCredentials: identity.fcmCredentials,
+  });
+};
 
 const CallbackPage: NextPage = () => {
   const router = useRouter();
   const { token, steamId, error } = router.query;
+  const { canRegister, browserType, isLoading } = useExtensionDetection();
   const [phase, setPhase] = useState<Phase>('loading');
+  const [failure, setFailure] = useState('');
+  const started = useRef(false);
 
   useEffect(() => {
     // The extension forwards Facepunch's rust-plus:// result here; on failure
@@ -23,36 +56,85 @@ const CallbackPage: NextPage = () => {
       setPhase('login-failed');
       return;
     }
-    if (typeof token === 'string' && typeof steamId === 'string') {
-      axios
-        .get(`/api/callback`, {
-          params: {
-            token: token,
-            steamId: steamId,
-          },
-        })
-        .then((response) => {
-          const data = response.data;
-          if (!data.success) {
-            throw new Error(data.message || 'Unknown error');
-          }
-          // The server answered 200 with Set-Cookie. If the browser refused to
-          // store it, /display would only show an empty error, so check here
-          // and explain instead of redirecting.
-          if (!hasLoginFlagCookie()) {
-            trackEvent('credential_cookie_blocked');
-            setPhase('cookie-blocked');
-            return;
-          }
-          window.location.href = '/display';
-        })
-        .catch((error) => {
-          console.error('Failed to process the callback:', error);
-          alert(error.response?.data?.message || error.message);
-          window.location.href = '/';
-        });
-    }
-  }, [token, steamId, error]);
+    // Wait until the extension version is known: it decides who registers.
+    if (isLoading || started.current) return;
+    if (typeof token !== 'string' || typeof steamId !== 'string') return;
+    started.current = true;
+
+    const issue = async () => {
+      try {
+        if (canRegister) {
+          await issueThroughExtension(token, steamId);
+        } else {
+          await axios.get('/api/callback', { params: { token, steamId } });
+        }
+      } catch (error) {
+        console.error('Failed to process the callback:', (error as Error).message);
+        const data = axios.isAxiosError(error) ? error.response?.data : undefined;
+        if (!canRegister && data?.step === 'register') {
+          trackEvent('credential_update_required');
+          setPhase('update-extension');
+          return;
+        }
+        setFailure(error instanceof RegisterError ? error.message : data?.message || (error as Error).message);
+        setPhase('failed');
+        return;
+      }
+      // The server answered 200 with Set-Cookie. If the browser refused to
+      // store it, /display would only show an empty error, so check here
+      // and explain instead of redirecting.
+      if (!hasLoginFlagCookie()) {
+        trackEvent('credential_cookie_blocked');
+        setPhase('cookie-blocked');
+        return;
+      }
+      window.location.href = '/display';
+    };
+    issue();
+  }, [token, steamId, error, isLoading, canRegister]);
+
+  if (phase === 'update-extension') {
+    return (
+      <div className={styles.center}>
+        <h1 className={styles.title}>Please update the rustplusplus extension.</h1>
+        <p className={styles.description}>
+          Your Steam login worked, but Facepunch no longer accepts registrations from this site&apos;s server. Version{' '}
+          {MIN_REGISTER_EXTENSION_VERSION} or newer of the extension registers from your own browser instead.
+        </p>
+        <ul className={styles.steps}>
+          <li>Update the extension from the store page, then come back and click Log In again.</li>
+          <li>If the store still shows an older version, the update is waiting for store review. Try again later.</li>
+        </ul>
+        <a
+          className={styles.homeLink}
+          href={browserType === 'Firefox' ? FIREFOX_STORE_URL : CHROME_STORE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open the store page
+        </a>
+        <Link className={styles.homeLink} href="/">
+          Back to home
+        </Link>
+      </div>
+    );
+  }
+
+  if (phase === 'failed') {
+    return (
+      <div className={styles.center}>
+        <h1 className={styles.title}>Your credentials could not be created.</h1>
+        <p className={styles.description}>{failure}</p>
+        <ul className={styles.steps}>
+          <li>Go back and click Log In again to start with a fresh login.</li>
+          <li>If it keeps failing, wait a while: Facepunch&apos;s Rust+ service may be having problems.</li>
+        </ul>
+        <Link className={styles.homeLink} href="/">
+          Back to home
+        </Link>
+      </div>
+    );
+  }
 
   if (phase === 'login-failed') {
     return (

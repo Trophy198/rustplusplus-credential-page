@@ -3,7 +3,7 @@ title: "Privacy Policy"
 pageTitle: "Privacy Policy"
 description: "What data rustplusplus-credentials handles when you generate Rust+ credentials, what is stored where and for how long, and the analytics we use."
 order: 2
-updated: "2026-09-24"
+updated: "2026-12-14"
 ads: false
 ---
 
@@ -13,10 +13,12 @@ This policy describes what happens to your data when you use rustplusplus-creden
 
 When you click **Log In**, the extension opens Facepunch's Rust+ login page, where you sign in with Steam. Facepunch returns a short-lived **Rust+ auth token** and your **Steam ID** to the extension, which forwards them to this site.
 
-Our server then, once, on your behalf:
+Then, once, on your behalf:
 
-1. registers a push-notification identity with Google Firebase Cloud Messaging and Expo (the same services the Rust+ mobile app uses), and
-2. registers that identity with Facepunch's Rust+ companion API using your auth token.
+1. our server registers a push-notification identity with Google Firebase Cloud Messaging and Expo (the same services the Rust+ mobile app uses), and
+2. the extension registers that identity with Facepunch's Rust+ companion API from your browser, using your auth token. Extensions older than 1.2.0 leave this step to our server.
+
+Our server turns the result into the cookie described below.
 
 The result is the credential set the bot needs. It is placed in a cookie **in your own browser**, marked `HttpOnly` and valid for 14 days (the token's own lifetime), and shown to you on the credential page so you can copy it into Discord.
 
@@ -48,7 +50,7 @@ The site does not currently display advertising. If we add it, this policy will 
 
 ## The extension
 
-The extension runs only on `companion-rust.facepunch.com` and on this site. On Facepunch's login page it captures the login result and redirects it here; on this site it marks itself as installed. It does not read other pages, does not track browsing and sends data nowhere except to this site.
+The extension runs only on `companion-rust.facepunch.com` and on this site. On Facepunch's login page it captures the login result and redirects it here; on this site it marks itself as installed and, when you log in, registers your push identity with Facepunch. It does not read other pages, does not track browsing and sends data nowhere except to this site and Facepunch.
 
 ## Your rights and contact
 
