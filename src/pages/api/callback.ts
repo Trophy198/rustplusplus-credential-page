@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 import { recordCredentialEvent } from '@/lib/credentialStats';
+import { FacepunchRegisterError, registerWithRustPlus } from '@/lib/facepunch/register';
 import { CONFIG_COOKIE, buildLoginFlagCookie } from '@/lib/authCookie';
 
 const { AndroidFCM } = require('@liamcottle/push-receiver');
@@ -40,8 +41,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const fcmToken = fcmCredentials.fcm.token;
     const expoPushToken = await getExpoPushToken(deviceId, fcmToken);
 
-    const registrationData = await registerWithRustPlus(token, deviceId, expoPushToken);
-    const rustplusToken = registrationData.token;
+    const rustplusToken = await registerWithRustPlus(
+      { authToken: token, deviceId, pushToken: expoPushToken },
+      req.headers.host,
+      (attempt) => console.warn(JSON.stringify({ event: 'facepunch_register_failed', ...attempt })),
+    );
     const header = decodeJWTHeader(rustplusToken);
 
     // The cookie lifetime follows the token's `exp`. If the token carries no
@@ -83,7 +87,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Error in processing request:', error);
     console.log(JSON.stringify({ event: 'credential_failed', durationMs: Date.now() - startedAt }));
     await recordCredentialEvent('failed');
-    res.status(500).send('An error occurred while processing your request');
+    res.status(500).json({
+      success: false,
+      message:
+        error instanceof FacepunchRegisterError
+          ? "Facepunch's Rust+ service rejected the registration. Please wait a few minutes and log in again."
+          : 'Creating your credentials failed. Please wait a few minutes and log in again.',
+    });
   }
 }
 
@@ -97,16 +107,6 @@ async function getExpoPushToken(deviceId: string, fcmToken: string): Promise<str
     projectId: '49451aca-a822-41e6-ad59-955718d0ff9c',
   });
   return response.data.data.expoPushToken;
-}
-
-async function registerWithRustPlus(authToken: string, deviceId: string, expoPushToken: string) {
-  const response = await axios.post('https://companion-rust.facepunch.com:443/api/push/register', {
-    AuthToken: authToken,
-    DeviceId: deviceId,
-    PushKind: 3,
-    PushToken: expoPushToken,
-  });
-  return response.data;
 }
 
 function decodeJWTHeader(token: string) {
