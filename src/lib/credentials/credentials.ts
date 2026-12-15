@@ -7,10 +7,8 @@ export interface FcmCredentials {
 }
 
 export interface CompleteInput {
-  /** Rust+ auth token from the Steam login. */
-  token: string;
   steamId: string;
-  /** Token Facepunch returned for the registration. */
+  /** Token Facepunch returned for the registration. It replaces the one from the Steam login. */
   registeredToken: string;
   fcmCredentials: FcmCredentials;
 }
@@ -29,8 +27,7 @@ export function parseCompleteInput(body: any): CompleteInput | null {
   const gcm = body?.fcmCredentials?.gcm;
   const fcmToken = body?.fcmCredentials?.fcm?.token;
   if (
-    !matches(body?.token, TOKEN) ||
-    !matches(body.registeredToken, TOKEN) ||
+    !matches(body?.registeredToken, TOKEN) ||
     !matches(body.steamId, STEAM_ID) ||
     !matches(gcm?.androidId, DIGITS) ||
     !matches(gcm.securityToken, DIGITS) ||
@@ -39,7 +36,6 @@ export function parseCompleteInput(body: any): CompleteInput | null {
     return null;
   }
   return {
-    token: body.token,
     steamId: body.steamId,
     registeredToken: body.registeredToken,
     fcmCredentials: {
@@ -73,7 +69,9 @@ export function buildCredentialCookies(input: CompleteInput, now = Date.now()) {
     expire_date: expireDateSeconds,
     issued_date: claims.iss,
     // Since the Nov 2026 Rust+ relay change the bot connects with this token instead of ip:port.
-    rustplus_auth_token: input.token,
+    // Like the official app, use the token from the registration: handing out the login token
+    // is the suspected reason why the relay refused bots with 403 after a few hours.
+    rustplus_auth_token: input.registeredToken,
   };
 
   return {

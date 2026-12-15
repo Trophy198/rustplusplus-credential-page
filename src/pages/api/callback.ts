@@ -34,7 +34,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     step = 'complete';
     const { cookies, expiresInDays, expSource } = buildCredentialCookies({
-      token,
       steamId,
       registeredToken: registration.data.token,
       fcmCredentials,

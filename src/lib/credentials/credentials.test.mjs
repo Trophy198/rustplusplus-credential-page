@@ -6,20 +6,20 @@ const claims = (c) => `${Buffer.from(JSON.stringify(c)).toString('base64')}.c2ln
 const now = Date.UTC(2026, 11, 14);
 const exp = now / 1000 + 14 * 86400;
 const valid = {
-  token: 'bG9naW4=.c2ln',
   steamId: '76561198000000000',
   registeredToken: claims({ steamId: '1', iss: now / 1000, exp }),
   fcmCredentials: { gcm: { androidId: '123', securityToken: '456' }, fcm: { token: 'abc:DEF_g-h' } },
 };
 
-assert.deepEqual(parseCompleteInput({ ...valid, extra: 1 }), valid);
+// Pages opened before this change still send the login token; it is dropped.
+assert.deepEqual(parseCompleteInput({ ...valid, token: 'bG9naW4=.c2ln' }), valid);
 for (const bad of [
   undefined,
   null,
   'text',
   {},
-  { ...valid, token: 'a b' },
-  { ...valid, token: 'a\nb' },
+  { ...valid, registeredToken: 'a b' },
+  { ...valid, registeredToken: 'a\nb' },
   { ...valid, steamId: '1' },
   { ...valid, steamId: ['76561198000000000'] },
   { ...valid, registeredToken: null },
@@ -36,7 +36,8 @@ assert.deepEqual(read(r.cookies[0]), {
   steamId: valid.steamId,
   expire_date: exp,
   issued_date: now / 1000,
-  rustplus_auth_token: valid.token,
+  // The bot gets the token Facepunch returned, not the one from the login.
+  rustplus_auth_token: valid.registeredToken,
 });
 assert.match(r.cookies[0], /; HttpOnly; SameSite=Lax; Secure; Expires=Mon, 28 Dec 2026/);
 assert.match(r.cookies[1], /^rpp_logged_in=1;/);
