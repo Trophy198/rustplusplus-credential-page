@@ -33,7 +33,6 @@ const issueThroughExtension = async (token: string, steamId: string) => {
     );
   }
   await axios.post('/api/credentials/complete', {
-    token,
     steamId,
     registeredToken: result.token,
     fcmCredentials: identity.fcmCredentials,
