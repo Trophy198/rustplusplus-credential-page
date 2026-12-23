@@ -36,3 +36,8 @@
   color: inherit;
   text-decoration: none;
 }
+
+.pausedNotice {
+  max-width: 640px;
+  text-align: left;
+}

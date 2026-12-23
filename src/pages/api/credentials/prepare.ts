@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { recordCredentialEvent } from '@/lib/credentialStats';
 import { createPushIdentity } from '@/lib/credentials/pushIdentity';
+import { CREDENTIALS_PAUSED } from '@/lib/site';
 
 /**
  * Step 1 of 3: create the push identity. Step 2 is the registration with
@@ -12,6 +13,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ success: false, message: 'Method not allowed' });
+    return;
+  }
+
+  if (CREDENTIALS_PAUSED) {
+    res.status(503).json({ success: false, message: 'Creating new credentials is paused.' });
     return;
   }
 

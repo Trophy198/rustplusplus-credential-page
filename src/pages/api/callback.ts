@@ -3,6 +3,7 @@ import axios from 'axios';
 import { recordCredentialEvent } from '@/lib/credentialStats';
 import { buildCredentialCookies } from '@/lib/credentials/credentials';
 import { createPushIdentity } from '@/lib/credentials/pushIdentity';
+import { CREDENTIALS_PAUSED } from '@/lib/site';
 
 /**
  * Issues a credential entirely on the server, for extensions older than
@@ -12,6 +13,11 @@ import { createPushIdentity } from '@/lib/credentials/pushIdentity';
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store');
+  if (CREDENTIALS_PAUSED) {
+    res.status(503).json({ success: false, message: 'Creating new credentials is paused.' });
+    return;
+  }
+
   const startedAt = Date.now();
 
   const { token, steamId } = req.query;

@@ -1,0 +1,23 @@
+.notice {
+  margin: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-primary);
+  border-radius: 6px;
+  background-color: rgba(205, 65, 43, 0.12);
+  color: var(--color-text);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  /* Keep the notice clear of the sticky header when the header button jumps to it. */
+  scroll-margin-top: 7rem;
+}
+
+.notice ul {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.notice a {
+  color: var(--color-text);
+  text-decoration: underline;
+}

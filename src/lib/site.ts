@@ -4,6 +4,16 @@ export const SITE_NAME = 'rustplusplus';
 export const DEFAULT_DESCRIPTION =
   'Get your Rust+ credentials for the rustplusplus Discord bot in one click, plus setup guides, commands and troubleshooting for Rust+ and rustplusplus.';
 /**
+ * Stops new credentials: no Log In or Install buttons, no registration on
+ * /callback or in the API, and a notice on every page. Facepunch locks Rust+
+ * for accounts that use third-party tools (HTTP 423) since December 2026.
+ * Set to false to reopen. The login also needs an extension update by then:
+ * Facepunch now hands the token to phone browsers only.
+ */
+export const CREDENTIALS_PAUSED: boolean = true;
+export const PAUSED_NOTICE_ID = 'login-paused';
+
+/**
  * Facepunch's Rust+ login, entered the way the official app does since the
  * October 2026 login rework: after Steam sign-in Facepunch redirects to
  * /app, which redirects to rust-plus://rust-auth-session?token=…&steamId=….

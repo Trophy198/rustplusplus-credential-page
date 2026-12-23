@@ -6,6 +6,7 @@ import { formatTimeRemaining } from '@/utils/formatTimeRemaining';
 import { formatCredentialsData } from '@/utils/formatCredentialsData';
 import { trackEvent } from '@/lib/gtag';
 import { CONFIG_COOKIE, LOGIN_FLAG_COOKIE } from '@/lib/authCookie';
+import { CREDENTIALS_PAUSED } from '@/lib/site';
 
 /** Where people usually get stuck after copying the command. */
 const NEXT_STEPS = [
@@ -49,11 +50,15 @@ const Display: NextPage<DisplayProps> = ({ formattedCredentials, expire_date, ha
             happens when you have not logged in yet, logged out, your credential expired (they last two weeks), or your
             browser did not keep the cookie.
           </p>
-          <ol className={styles.emptySteps}>
-            <li>Install the browser extension if the header does not show a Log In button.</li>
-            <li>Click Log In and sign in with Steam.</li>
-            <li>You will be sent back here with your /credentials command.</li>
-          </ol>
+          {CREDENTIALS_PAUSED ? (
+            <p>New credentials cannot be created right now. See the notice on this page.</p>
+          ) : (
+            <ol className={styles.emptySteps}>
+              <li>Install the browser extension if the header does not show a Log In button.</li>
+              <li>Click Log In and sign in with Steam.</li>
+              <li>You will be sent back here with your /credentials command.</li>
+            </ol>
+          )}
           <div className={styles.emptyActions}>
             <Link className={styles.copyButton} href="/">
               Go to home
@@ -77,7 +82,7 @@ const Display: NextPage<DisplayProps> = ({ formattedCredentials, expire_date, ha
             <button className={styles.copyButton} onClick={copyToClipboard}>
               Copy to Clipboard
             </button>
-            {!hasAuthToken && (
+            {!hasAuthToken && !CREDENTIALS_PAUSED && (
               <p className={styles.expireText}>
                 This credential was issued before the November 2026 Rust+ change and has no Rust+ auth token. Log out
                 and log in again to get a command that includes <code>rustplus_auth_token</code>, which updated bots

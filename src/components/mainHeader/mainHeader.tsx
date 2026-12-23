@@ -6,7 +6,14 @@ import useAuthStore from '@/store/useAuthStore';
 import Dot from '@/components/loadingCollection/dot';
 import SidebarMenu from '@/components/sidebarMenu/sidebarMenu';
 import { useRouter } from 'next/router';
-import { CHROME_STORE_URL, FIREFOX_STORE_URL, LEGACY_LOGIN_URL, RUST_PLUS_LOGIN_URL } from '@/lib/site';
+import {
+  CHROME_STORE_URL,
+  CREDENTIALS_PAUSED,
+  FIREFOX_STORE_URL,
+  LEGACY_LOGIN_URL,
+  PAUSED_NOTICE_ID,
+  RUST_PLUS_LOGIN_URL,
+} from '@/lib/site';
 
 const MainHeader = () => {
   const { isLoggedIn, setIsLoggedIn } = useAuthStore();
@@ -36,7 +43,11 @@ const MainHeader = () => {
       <nav className={styles.buttonContainer}>
         {!isLoading ? (
           <>
-            {isExtensionInstalled ? (
+            {CREDENTIALS_PAUSED && !isLoggedIn ? (
+              <a className={styles.rustplusplusActionButton} href={`#${PAUSED_NOTICE_ID}`}>
+                Login Paused
+              </a>
+            ) : CREDENTIALS_PAUSED || isExtensionInstalled ? (
               <>
                 {isLoggedIn ? (
                   <>
