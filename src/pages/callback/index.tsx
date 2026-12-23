@@ -7,9 +7,15 @@ import styles from './callback.module.css';
 import axios from 'axios';
 import { hasLoginFlagCookie } from '@/lib/authCookie';
 import { trackEvent } from '@/lib/gtag';
+import PausedNotice from '@/components/pausedNotice/pausedNotice';
 import useExtensionDetection from '@/hooks/useExtensionDetection';
 import { registerThroughExtension } from '@/lib/extensionRegister';
-import { CHROME_STORE_URL, FIREFOX_STORE_URL, MIN_REGISTER_EXTENSION_VERSION } from '@/lib/site';
+import {
+  CHROME_STORE_URL,
+  CREDENTIALS_PAUSED,
+  FIREFOX_STORE_URL,
+  MIN_REGISTER_EXTENSION_VERSION,
+} from '@/lib/site';
 
 type Phase = 'loading' | 'cookie-blocked' | 'login-failed' | 'update-extension' | 'failed';
 
@@ -48,6 +54,7 @@ const CallbackPage: NextPage = () => {
   const started = useRef(false);
 
   useEffect(() => {
+    if (CREDENTIALS_PAUSED) return;
     // The extension forwards Facepunch's rust-plus:// result here; on failure
     // Facepunch sends ?error=… instead of a token.
     if (typeof error === 'string') {
@@ -91,6 +98,21 @@ const CallbackPage: NextPage = () => {
     };
     issue();
   }, [token, steamId, error, isLoading, canRegister]);
+
+  if (CREDENTIALS_PAUSED) {
+    return (
+      <div className={styles.center}>
+        <h1 className={styles.title}>Creating new credentials is paused.</h1>
+        <p className={styles.description}>No credentials were created from this login.</p>
+        <div className={styles.pausedNotice}>
+          <PausedNotice />
+        </div>
+        <Link className={styles.homeLink} href="/">
+          Back to home
+        </Link>
+      </div>
+    );
+  }
 
   if (phase === 'update-extension') {
     return (

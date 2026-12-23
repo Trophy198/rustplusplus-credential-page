@@ -4,6 +4,8 @@ import MainHeader from '../mainHeader/mainHeader';
 import Footer from '../footer/footer';
 import MobileNotice from '../mobileNotice/mobileNotice';
 import ExtensionNotice from '../extensionNotice/extensionNotice';
+import PausedNotice from '../pausedNotice/pausedNotice';
+import { CREDENTIALS_PAUSED } from '@/lib/site';
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -14,8 +16,14 @@ const MainLayout = ({ children }: MainLayoutProps) => {
     <div className={styles.container}>
       <MainHeader />
       <main>
-        <MobileNotice />
-        <ExtensionNotice />
+        {CREDENTIALS_PAUSED ? (
+          <PausedNotice />
+        ) : (
+          <>
+            <MobileNotice />
+            <ExtensionNotice />
+          </>
+        )}
         {children}
       </main>
       <Footer />
