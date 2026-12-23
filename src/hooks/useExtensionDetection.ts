@@ -24,7 +24,12 @@ type ExtensionDetectionType = {
   isLoading: boolean;
 };
 
-const useExtensionDetection = (): ExtensionDetectionType => {
+/**
+ * `waitMs` is how long to look for the extension's marker before deciding it
+ * is not installed. The marker is added by a content script and can arrive
+ * well after the page's own scripts have started.
+ */
+const useExtensionDetection = (waitMs = 1000): ExtensionDetectionType => {
   const [browserType, setBrowserType] = useState<string>('');
   const [isExtensionInstalled, setExtensionInstalled] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -45,8 +50,8 @@ const useExtensionDetection = (): ExtensionDetectionType => {
     setBrowserType(browser);
 
     let checkCount = 0;
-    const maxCheckCount = 10;
     const checkInterval = 100;
+    const maxCheckCount = Math.ceil(waitMs / checkInterval);
 
     const extensionCheckInterval = setInterval(() => {
       const chromeAddon = document.getElementById('chromeAddon');
@@ -65,7 +70,7 @@ const useExtensionDetection = (): ExtensionDetectionType => {
     }, checkInterval);
 
     return () => clearInterval(extensionCheckInterval);
-  }, []);
+  }, [waitMs]);
 
   const isExtensionOutdated =
     isExtensionInstalled && (!extensionVersion || isOlder(extensionVersion, MIN_EXTENSION_VERSION));

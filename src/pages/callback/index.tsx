@@ -19,6 +19,35 @@ import {
 
 type Phase = 'loading' | 'cookie-blocked' | 'login-failed' | 'update-extension' | 'failed';
 
+/** How long to look for the extension on this page before treating it as missing. */
+const EXTENSION_WAIT_MS = 3000;
+const RELOAD_FLAG = 'rpp-callback-reloaded';
+
+/**
+ * Reloads the page, once per login. On the first load after Facepunch's
+ * redirect the extension is sometimes not seen at all (reported on Firefox
+ * with 1.2.0 installed), and the same page finds it after a reload. Returns
+ * false when this load already is the reloaded one.
+ */
+const reloadOnce = (): boolean => {
+  try {
+    if (sessionStorage.getItem(RELOAD_FLAG)) return false;
+    sessionStorage.setItem(RELOAD_FLAG, '1');
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+};
+
+const clearReloadFlag = () => {
+  try {
+    sessionStorage.removeItem(RELOAD_FLAG);
+  } catch {
+    // Storage is blocked: there was no reload to remember.
+  }
+};
+
 /** Facepunch refused the registration, or the extension got no answer. */
 class RegisterError extends Error {}
 
@@ -48,7 +77,7 @@ const issueThroughExtension = async (token: string, steamId: string) => {
 const CallbackPage: NextPage = () => {
   const router = useRouter();
   const { token, steamId, error } = router.query;
-  const { canRegister, browserType, isLoading } = useExtensionDetection();
+  const { canRegister, browserType, isExtensionInstalled, isLoading } = useExtensionDetection(EXTENSION_WAIT_MS);
   const [phase, setPhase] = useState<Phase>('loading');
   const [failure, setFailure] = useState('');
   const started = useRef(false);
@@ -66,6 +95,13 @@ const CallbackPage: NextPage = () => {
     if (isLoading || started.current) return;
     if (typeof token !== 'string' || typeof steamId !== 'string') return;
     started.current = true;
+    // The login got here through the extension, so it is installed. Not
+    // seeing it means this load missed it: try the same page once more.
+    if (!isExtensionInstalled && reloadOnce()) {
+      trackEvent('credential_callback_reloaded');
+      return;
+    }
+    clearReloadFlag();
 
     const issue = async () => {
       try {
@@ -97,7 +133,7 @@ const CallbackPage: NextPage = () => {
       window.location.href = '/display';
     };
     issue();
-  }, [token, steamId, error, isLoading, canRegister]);
+  }, [token, steamId, error, isLoading, canRegister, isExtensionInstalled]);
 
   if (CREDENTIALS_PAUSED) {
     return (
